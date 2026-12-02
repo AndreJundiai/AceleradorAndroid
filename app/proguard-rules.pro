@@ -1,1 +1,3 @@
 -keep class com.acelerador.android.TurboTileService { *; }
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }

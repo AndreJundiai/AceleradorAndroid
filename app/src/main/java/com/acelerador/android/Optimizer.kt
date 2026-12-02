@@ -81,6 +81,8 @@ object Optimizer {
                 count++
             } catch (_: Throwable) { }
         }
+        // Com Shizuku: o próprio sistema encerra TODOS os processos em segundo plano seguros de encerrar.
+        if (Shell.ready(ctx)) Shell.run("am kill-all")
         // Também libera o que este próprio app estiver segurando.
         clearOwnCache(ctx)
         System.gc()

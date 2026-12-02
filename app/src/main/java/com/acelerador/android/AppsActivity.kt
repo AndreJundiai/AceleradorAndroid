@@ -44,6 +44,19 @@ class AppsActivity : Activity() {
         }.start()
     }
 
+    private fun shell(b: android.view.View, cmd: String, okMsg: String, after: () -> Unit) {
+        b.isEnabled = false
+        Thread {
+            val r = Shell.run(cmd)
+            runOnUiThread {
+                b.isEnabled = true
+                android.widget.Toast.makeText(this, if (r.ok) "✔ $okMsg" else "Falhou: ${r.out.take(120)}",
+                    android.widget.Toast.LENGTH_LONG).show()
+                if (r.ok) after()
+            }
+        }.start()
+    }
+
     private fun render(apps: List<Optimizer.AppEntry>) {
         list.removeAllViews()
         if (apps.isEmpty()) {
@@ -54,6 +67,9 @@ class AppsActivity : Activity() {
         header.text = "${apps.size} apps sem uso há 30+ dias ocupando ${Optimizer.fmt(total)}.\n" +
             "Desinstale o que não precisa. Se for um app do fabricante, use \"Detalhes\" → Desativar."
         val now = System.currentTimeMillis()
+        val shizuku = Shell.ready(this)
+        if (shizuku) header.append("\n\nCongelar = desativa o app sem apagar (reversível). " +
+            "Bloquear 2º plano = o app só roda quando você abre.")
         for (a in apps) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -82,6 +98,16 @@ class AppsActivity : Activity() {
                 },
                 Ui.button(this, "Detalhes") {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.pkg}")))
+                },
+            ))
+            if (shizuku) card.addView(Ui.row(this,
+                Ui.button(this, "Congelar") { b ->
+                    // Desativa o app (some da tela e não roda mais). Reversível em Detalhes → Ativar.
+                    shell(b, "pm disable-user --user 0 ${a.pkg}", "${a.label} congelado") { load() }
+                },
+                Ui.button(this, "Bloquear 2º plano") { b ->
+                    shell(b, "cmd appops set ${a.pkg} RUN_ANY_IN_BACKGROUND ignore; " +
+                        "am set-standby-bucket ${a.pkg} restricted", "${a.label} não roda mais em segundo plano") { }
                 },
             ))
             list.addView(card)

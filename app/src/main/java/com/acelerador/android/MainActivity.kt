@@ -35,6 +35,11 @@ class MainActivity : Activity() {
     private lateinit var animStatus: TextView
     private lateinit var animButtons: LinearLayout
     private lateinit var appsStatus: TextView
+    private lateinit var shStatus: TextView
+    private lateinit var shSetup: LinearLayout
+    private lateinit var shFull: Button
+    private lateinit var shLog: TextView
+    private var fullRunning = false
 
     private val adbCommands by lazy {
         """
@@ -51,6 +56,25 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
+    }
+
+    private val shizukuListener = rikka.shizuku.Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread { refresh() } }
+    private val shizukuBinder = rikka.shizuku.Shizuku.OnBinderReceivedListener { runOnUiThread { refresh() } }
+
+    override fun onStart() {
+        super.onStart()
+        try {
+            rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuListener)
+            rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(shizukuBinder)
+        } catch (_: Throwable) { }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        try {
+            rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuListener)
+            rikka.shizuku.Shizuku.removeBinderReceivedListener(shizukuBinder)
+        } catch (_: Throwable) { }
     }
 
     override fun onResume() {
@@ -93,6 +117,25 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 addView(Ui.button(context, "Adicionar botão Turbo nas Configurações rápidas") { addTile() })
             }
+        })
+
+        // --- Shizuku (modo máximo sem cabo)
+        col.addView(Ui.card(this, "🚀 Otimização completa (sem cabo)",
+            "Recompila todos os apps para abrirem mais rápido, limpa o cache de tudo, faz a manutenção do " +
+                "armazenamento e acelera as animações. Usa o app gratuito Shizuku, ativado pela Depuração sem fio.").apply {
+            shStatus = Ui.text(context, "", 13f, Ui.SUB).also { addView(it) }
+            shSetup = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            addView(shSetup)
+            shFull = Ui.button(context, "🚀  OTIMIZAÇÃO COMPLETA", primary = true) { runFull() }.apply {
+                textSize = 17f
+                setPadding(dp(14), dp(16), dp(14), dp(16))
+            }
+            addView(shFull)
+            shLog = Ui.text(context, "", 12.5f, Ui.TEXT).apply {
+                typeface = android.graphics.Typeface.MONOSPACE
+                setPadding(0, dp(10), 0, 0)
+            }
+            addView(shLog)
         })
 
         // --- Limpeza
@@ -201,9 +244,11 @@ class MainActivity : Activity() {
 
         val secure = Optimizer.hasSecureSettings(this)
         animStatus.text = if (secure) "Escala atual: ${Optimizer.animationScale(this)}x  •  Permissão: ✔"
-        else "Escala atual: ${Optimizer.animationScale(this)}x. Para mudar com um toque, rode o 1º comando do " +
-            "\"Modo máximo\" abaixo. Ou ajuste à mão em Opções do desenvolvedor → Escala de animação."
+        else "Escala atual: ${Optimizer.animationScale(this)}x. Para mudar com um toque, faça a Otimização completa " +
+            "(Shizuku) acima ou o Modo máximo pelo computador. Ou ajuste à mão em Opções do desenvolvedor → Escala de animação."
         animButtons.alpha = if (secure) 1f else 0.4f
+
+        refreshShizuku()
 
         appsStatus.text = if (Optimizer.hasUsageAccess(this)) "Permissão de uso: ✔" else "Precisa da permissão \"Acesso ao uso\"."
     }
@@ -219,6 +264,89 @@ class MainActivity : Activity() {
                 turboBtn.text = "⚡  TURBO AGORA"
                 turboResult.text = "✔ ${r.appsClosed} apps verificados • ${Optimizer.fmt(r.freedBytes)} de RAM liberados\n" +
                     "Agora: ${Optimizer.fmt(r.after.availBytes)} livres"
+                refresh()
+            }
+        }.start()
+    }
+
+    private fun refreshShizuku() {
+        val st = Shell.state(this)
+        shSetup.removeAllViews()
+        shFull.visibility = if (st == Shell.State.READY) android.view.View.VISIBLE else android.view.View.GONE
+        when (st) {
+            Shell.State.READY -> shStatus.text = if (fullRunning) "Otimizando… mantenha esta tela aberta." else "Shizuku: ✔ ativo"
+            Shell.State.NOT_INSTALLED -> {
+                shStatus.text = "Passo 1 de 3: instale o Shizuku (gratuito)."
+                shSetup.addView(Ui.button(this, "Instalar Shizuku", primary = true) {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${Shell.SHIZUKU_PKG}"))) }
+                    catch (_: Exception) { open(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/"))) }
+                })
+            }
+            Shell.State.NOT_RUNNING -> {
+                shStatus.text = "Passo 2 de 3: inicie o Shizuku.\n" +
+                    "1) Conecte-se a um Wi-Fi.\n" +
+                    "2) Abra o Shizuku → \"Iniciar via Depuração sem fio\" → \"Parear\".\n" +
+                    "3) Ative a Depuração sem fio em Opções do desenvolvedor → toque em \"Parear dispositivo com código\" " +
+                    "e digite o código na notificação do Shizuku.\n" +
+                    "4) Volte ao Shizuku e toque em \"Iniciar\".\n" +
+                    "Depois de reiniciar o celular, só é preciso tocar em \"Iniciar\" de novo."
+                shSetup.addView(Ui.row(this,
+                    Ui.button(this, "Abrir Shizuku", primary = true) {
+                        packageManager.getLaunchIntentForPackage(Shell.SHIZUKU_PKG)?.let { open(it) }
+                    },
+                    Ui.button(this, "Opções do desenv.") { open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) },
+                ))
+            }
+            Shell.State.NO_PERMISSION -> {
+                shStatus.text = "Passo 3 de 3: permita o Acelerador no Shizuku."
+                shSetup.addView(Ui.button(this, "Permitir", primary = true) { Shell.requestPermission() })
+            }
+        }
+    }
+
+    private fun runFull() {
+        if (fullRunning) return
+        fullRunning = true
+        shFull.isEnabled = false
+        shFull.text = "Otimizando…"
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        shLog.text = ""
+        val freeBefore = Optimizer.storage().freeBytes
+        val ramBefore = Optimizer.memory(this).availBytes
+        Thread {
+            val start = System.currentTimeMillis()
+            fun log(s: String) = runOnUiThread { shLog.append(s + "\n") }
+            fun step(title: String, cmd: String, ignoreFail: Boolean = false) {
+                log("• $title…")
+                val r = Shell.run(cmd)
+                log(if (r.ok) "  ✔ ok" else if (ignoreFail) "  – não suportado neste aparelho" else "  ✖ ${r.out.take(160)}")
+            }
+            step("Liberando ajustes do sistema para o Acelerador",
+                "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS")
+            step("Animações 0.5x",
+                "settings put global window_animation_scale 0.5; settings put global transition_animation_scale 0.5; " +
+                    "settings put global animator_duration_scale 0.5")
+            step("Desligando buscas Wi-Fi/Bluetooth em segundo plano",
+                "settings put global wifi_scan_always_enabled 0; settings put global ble_scan_always_enabled 0")
+            step("Encerrando processos em segundo plano", "am kill-all")
+            step("Limpando o cache de todos os apps", "pm trim-caches 999G")
+            step("Manutenção do armazenamento (TRIM)", "sm idle-maint run", ignoreFail = true)
+            log("• Recompilando todos os apps para velocidade…\n  (pode levar de 5 a 20 minutos — não feche esta tela)")
+            val c = Shell.run("pm compile -a -m speed-profile -f")
+            val fails = c.out.lines().count { it.contains("Failure", true) }
+            log(if (c.ok) "  ✔ ok" + (if (fails > 0) " ($fails apps ignorados)" else "") else "  ✖ ${c.out.take(160)}")
+            step("Otimização final do ART", "cmd package bg-dexopt-job", ignoreFail = true)
+
+            val mins = (System.currentTimeMillis() - start) / 60000
+            val freed = (Optimizer.storage().freeBytes - freeBefore).coerceAtLeast(0)
+            val ram = (Optimizer.memory(this).availBytes - ramBefore).coerceAtLeast(0)
+            log("\n✅ Concluído em ${mins} min • ${Optimizer.fmt(freed)} de armazenamento e " +
+                "${Optimizer.fmt(ram)} de RAM liberados.\nReinicie o celular para aproveitar tudo.")
+            runOnUiThread {
+                fullRunning = false
+                shFull.isEnabled = true
+                shFull.text = "🚀  OTIMIZAÇÃO COMPLETA"
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 refresh()
             }
         }.start()

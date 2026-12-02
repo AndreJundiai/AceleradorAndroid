@@ -12,6 +12,8 @@ que **realmente funcionam** em Android sem root.
 | **Buscas Wi-Fi/Bluetooth em segundo plano** | Desliga as varreduras constantes de localização. |
 | **Apps esquecidos** | Lista os apps sem uso há 30+ dias, do maior para o menor, com atalho para desinstalar/desativar. |
 | **Temperatura** | Avisa quando a bateria está quente (o Android reduz a velocidade do processador). |
+| **Otimização completa (sem cabo)** | Com o app gratuito Shizuku (ativado pela Depuração sem fio, Android 11+): recompila todos os apps, limpa cache, faz TRIM, acelera animações e encerra todos os processos em segundo plano — tudo pelo celular. |
+| **Congelar / bloquear 2º plano** | Com Shizuku: desativa apps esquecidos ou impede que rodem em segundo plano. |
 | **Modo máximo (ADB)** | Recompila todos os apps em modo rápido (`pm compile`), limpa cache e faz TRIM. |
 
 ## Instalar
