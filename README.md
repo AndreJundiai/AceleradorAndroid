@@ -1,0 +1,29 @@
+# ⚡ Acelerador (Android)
+
+App leve (sem anúncios, sem bibliotecas, sem serviço rodando escondido) que reúne as otimizações
+que **realmente funcionam** em Android sem root.
+
+| Função | O que faz de verdade |
+|---|---|
+| **Turbo de memória** | Fecha os processos parados em segundo plano de todos os apps (exceto teclado, launcher e papel de parede) e mostra a RAM liberada. Também existe como botão nas Configurações rápidas. |
+| **Limpar cache de todos os apps** | Usa a função oficial do Android 11+ que apaga o cache de todos os apps de uma vez. |
+| **Arquivos lixo** | Procura miniaturas, pastas de cache/temp/log, arquivos `.tmp/.log/.bak`, instaladores `.apk` e pastas vazias. Mostra a lista antes de apagar. Nunca mexe em fotos, vídeos, músicas e documentos nem em `Android/data`. |
+| **Animações 0.5x / desligadas** | A melhoria mais perceptível: tudo abre e fecha mais rápido. |
+| **Buscas Wi-Fi/Bluetooth em segundo plano** | Desliga as varreduras constantes de localização. |
+| **Apps esquecidos** | Lista os apps sem uso há 30+ dias, do maior para o menor, com atalho para desinstalar/desativar. |
+| **Temperatura** | Avisa quando a bateria está quente (o Android reduz a velocidade do processador). |
+| **Modo máximo (ADB)** | Recompila todos os apps em modo rápido (`pm compile`), limpa cache e faz TRIM. |
+
+## Instalar
+1. Baixe `Acelerador.apk` (aba **Actions** → último build → *Acelerador-apk*).
+2. Abra no celular e permita "instalar apps desconhecidos".
+
+## Modo máximo (uma vez, pelo computador)
+Ative *Opções do desenvolvedor → Depuração USB*, conecte o cabo e rode
+`scripts/otimizar-adb.sh` (Linux/Mac) ou `scripts/otimizar-adb.bat` (Windows).
+Isso também libera os botões de animação dentro do app.
+
+## Compilar
+```
+./gradlew assembleRelease
+```
