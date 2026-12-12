@@ -29,3 +29,28 @@ Isso também libera os botões de animação dentro do app.
 ```
 ./gradlew assembleRelease
 ```
+
+---
+
+# 🐧 Acelerador Linux
+
+Script único para **qualquer distribuição** (Ubuntu, Mint, Debian, Fedora, Arch, Manjaro, openSUSE, Alpine, Void, Solus…).
+Pergunta antes de cada mudança e tem `--desfazer`.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AndreJundiai/AceleradorAndroid/ccr-ad7357b4-mj3v5g/linux/acelerador-linux.sh -o acelerador-linux.sh
+sudo bash acelerador-linux.sh            # menu
+sudo bash acelerador-linux.sh --tudo     # otimização completa
+sudo bash acelerador-linux.sh --simular --tudo   # só mostra o que faria
+sudo bash acelerador-linux.sh --desfazer # volta tudo ao padrão
+```
+
+| Módulo | O que faz |
+|---|---|
+| **Diagnóstico** | RAM, zram, swap, tipo de disco, espaço, temperatura, tempo de boot, serviços lentos e programas que mais usam memória. |
+| **Limpeza** | Cache e órfãos do gerenciador de pacotes (apt/dnf/pacman/zypper/apk/xbps/eopkg), Flatpak sem uso, Snaps antigos, logs, miniaturas, lixeira e caches antigos. |
+| **Memória** | Ativa **zram** (memória comprimida — o maior ganho em PCs com pouca RAM) e ajusta swappiness, cache e escrita em disco. |
+| **Disco** | TRIM semanal do SSD e o melhor agendador para HD/SSD/NVMe. |
+| **Inicialização** | Desativa esperas de rede no boot e serviços de hardware que você não tem (Bluetooth, modem, impressão). |
+| **Animações** | GNOME sem animações / KDE 2x mais rápido (opcional). |
+| **Processador** | Modo desempenho em desktops (notebooks ficam no equilibrado, para poupar bateria). |
