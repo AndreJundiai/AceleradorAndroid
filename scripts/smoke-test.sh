@@ -11,7 +11,21 @@ fail() {
     echo "::error::crash: $(adb logcat -d -b crash | tail -40 | tr '\n' '|' | cut -c1-3000)"
     exit 1
 }
-dump() { for _ in 1 2 3 4 5; do adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 && break; sleep 2; done; adb shell cat /data/local/tmp/ui.xml; }
+rawdump() { for _ in 1 2 3 4 5; do adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 && break; sleep 2; done; adb shell cat /data/local/tmp/ui.xml; }
+dump() { # dispensa o aviso "não está respondendo" quando é de outro app do emulador
+    local x xy
+    for _ in 1 2 3 4 5; do
+        x=$(rawdump)
+        case "$x" in
+            *"Acelerador isn"*responding*) break ;;
+            *"t responding"*)
+                xy=$(printf '%s' "$x" | grep -o '<node[^>]*text="Wait"[^>]*>' | grep -o 'bounds="[^"]*"' | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+                adb shell input tap $xy >/dev/null; sleep 3 ;;
+            *) break ;;
+        esac
+    done
+    printf '%s' "$x"
+}
 wait_text() { for _ in $(seq 30); do dump | grep -qF "$1" && return 0; sleep 2; done; fail "texto não apareceu: $1"; }
 tap() { # toca no texto, rolando a tela se preciso
     for _ in $(seq 12); do
