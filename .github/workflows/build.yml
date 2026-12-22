@@ -35,6 +35,8 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
+          cores: 4
+          ram-size: 4096M
           script: bash scripts/smoke-test.sh
       - uses: actions/upload-artifact@v4
         with:

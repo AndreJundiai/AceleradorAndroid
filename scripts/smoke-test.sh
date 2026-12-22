@@ -29,6 +29,7 @@ for n in re.findall(r"<node[^>]*>", sys.stdin.read()):
     fail "não achei para tocar: $1"
 }
 H=$(adb shell wm size | tail -1 | tr -d "\r" | sed "s/.*x//")
+adb shell settings put global hide_error_dialogs 1
 adb install -r Acelerador.apk
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow
 adb shell pm grant $PKG android.permission.PACKAGE_USAGE_STATS || true
