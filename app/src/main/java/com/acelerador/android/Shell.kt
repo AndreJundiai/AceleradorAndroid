@@ -37,8 +37,8 @@ object Shell {
             "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java,
         )
         m.isAccessible = true
-        val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
-        val out = p.inputStream.bufferedReader().readText() + p.errorStream.bufferedReader().readText()
+        val p = m.invoke(null, arrayOf("sh", "-c", "exec 2>&1; $cmd"), null, null) as Process
+        val out = p.inputStream.bufferedReader().readText()
         Result(p.waitFor(), out.trim())
     } catch (e: Throwable) {
         Result(-1, (e.cause ?: e).toString())

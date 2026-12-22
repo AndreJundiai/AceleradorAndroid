@@ -46,6 +46,11 @@
             android:exported="false"
             android:label="Apps esquecidos" />
 
+        <activity
+            android:name=".CleanActivity"
+            android:exported="false"
+            android:label="Limpeza de arquivos" />
+
         <service
             android:name=".TurboTileService"
             android:exported="true"

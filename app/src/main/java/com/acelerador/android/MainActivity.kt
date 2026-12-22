@@ -2,7 +2,6 @@ package com.acelerador.android
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.StatusBarManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -17,7 +16,6 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.acelerador.android.Ui.dp
@@ -32,6 +30,9 @@ class MainActivity : Activity() {
     private lateinit var turboBtn: Button
     private lateinit var turboResult: TextView
     private lateinit var cleanStatus: TextView
+    private lateinit var cleanResult: TextView
+    private lateinit var tips: LinearLayout
+    private lateinit var restoreBtn: Button
     private lateinit var animStatus: TextView
     private lateinit var animButtons: LinearLayout
     private lateinit var appsStatus: TextView
@@ -84,11 +85,8 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ interface
 
-    private fun buildUi(): ScrollView {
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(28), dp(16), dp(32))
-        }
+    private fun buildUi(): android.view.View {
+        val col = Ui.column(this)
 
         col.addView(Ui.text(this, "⚡ Acelerador", 30f, Ui.ACCENT, bold = true))
         col.addView(Ui.text(this, "Otimização real, sem anúncios e sem nada rodando escondido.", 14f, Ui.SUB).apply {
@@ -102,6 +100,12 @@ class MainActivity : Activity() {
             diskText = Ui.text(context, "", 14f, Ui.TEXT).apply { setPadding(0, dp(8), 0, 0) }.also { addView(it) }
             diskBar = Ui.bar(context).also { addView(it) }
             tempText = Ui.text(context, "", 14f, Ui.TEXT).apply { setPadding(0, dp(8), 0, 0) }.also { addView(it) }
+        })
+
+        // --- O que ajuda agora
+        col.addView(Ui.card(this, "O que mais ajuda agora").apply {
+            tips = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            addView(tips)
         })
 
         // --- Turbo
@@ -143,11 +147,12 @@ class MainActivity : Activity() {
             "Armazenamento cheio deixa o Android lento. Mantenha pelo menos 15% livre.").apply {
             cleanStatus = Ui.text(context, "", 13f, Ui.SUB)
             addView(Ui.button(context, "🧹  Limpar cache de TODOS os apps", primary = true) { clearAllCaches() })
-            addView(Ui.button(context, "🔍  Procurar arquivos lixo") { scanJunk() })
+            addView(Ui.button(context, "🔍  Procurar lixo e arquivos grandes") { scanJunk() })
             addView(Ui.button(context, "Abrir armazenamento do sistema") {
                 open(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
             })
             addView(cleanStatus.apply { setPadding(0, dp(10), 0, 0) })
+            cleanResult = Ui.text(context, "", 14f, Ui.ACCENT).also { addView(it) }
         })
 
         // --- Animações
@@ -162,9 +167,17 @@ class MainActivity : Activity() {
                 Ui.button(context, "Normal") { setAnim(1f) },
             ))
             animButtons.addView(Ui.button(context, "Desligar buscas Wi-Fi/Bluetooth em segundo plano") {
-                toast(if (Optimizer.disableBackgroundScans(this@MainActivity)) "Buscas em segundo plano desligadas" else "Sem permissão")
+                toast(if (Optimizer.disableBackgroundScans(this@MainActivity)) "Buscas desligadas. A localização pode ficar menos precisa em lugares fechados." else "Sem permissão")
+                refresh()
             })
             addView(animButtons)
+            restoreBtn = Ui.button(context, "↩  Desfazer ajustes do sistema") {
+                if (Optimizer.hasSecureSettings(this@MainActivity) && Saved.restore(this@MainActivity))
+                    toast("Animações e buscas voltaram ao que eram")
+                else toast("Sem permissão para mudar os ajustes")
+                refresh()
+            }
+            addView(restoreBtn)
             addView(Ui.button(context, "Abrir Opções do desenvolvedor") {
                 open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
             })
@@ -212,11 +225,7 @@ class MainActivity : Activity() {
             })
         })
 
-        return ScrollView(this).apply {
-            setBackgroundColor(Ui.BG)
-            isFillViewport = true
-            addView(col)
-        }
+        return Ui.screen(this, col)
     }
 
     // ------------------------------------------------------------------ ações
@@ -248,12 +257,36 @@ class MainActivity : Activity() {
             "(Shizuku) acima ou o Modo máximo pelo computador. Ou ajuste à mão em Opções do desenvolvedor → Escala de animação."
         animButtons.alpha = if (secure) 1f else 0.4f
 
+        restoreBtn.visibility = if (secure && Saved.hasSnapshot(this)) android.view.View.VISIBLE else android.view.View.GONE
+        refreshTips(m, d, t)
         refreshShizuku()
 
         appsStatus.text = if (Optimizer.hasUsageAccess(this)) "Permissão de uso: ✔" else "Precisa da permissão \"Acesso ao uso\"."
     }
 
+    /** Só mostra dicas que valem para o estado atual do aparelho. */
+    private fun refreshTips(m: Optimizer.Mem, d: Optimizer.Disk, temp: Float?) {
+        tips.removeAllViews()
+        fun tip(text: String, action: String? = null, run: () -> Unit = {}) {
+            tips.addView(Ui.text(this, "• $text", 14f, Ui.TEXT).apply { setPadding(0, dp(8), 0, 0) })
+            if (action != null) tips.addView(Ui.button(this, action) { run() })
+        }
+        if (d.usedPercent >= 85) tip("Armazenamento ${d.usedPercent}% cheio. É o que mais deixa o Android lento.", "Liberar espaço") { scanJunk() }
+        if (temp != null && temp >= 42) tip("Celular quente. Tire da carga ou feche o jogo e espere esfriar.")
+        val days = android.os.SystemClock.elapsedRealtime() / Optimizer.DAY
+        if (days >= 7) tip("Ligado há $days dias sem reiniciar. Reinicie o celular.")
+        if (m.lowMemory) tip("Pouca memória livre.", "Usar o Turbo") { runTurbo() }
+        if (Optimizer.animationScale(this) >= 1f) {
+            if (Optimizer.hasSecureSettings(this)) tip("Animações na velocidade normal.", "Usar 0.5x") { setAnim(0.5f) }
+            else tip("Animações na velocidade normal. Mude para 0.5x nas Opções do desenvolvedor.", "Abrir opções") {
+                open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+            }
+        }
+        if (tips.childCount == 0) tip("✔ Nada urgente. O celular está em bom estado.")
+    }
+
     private fun runTurbo() {
+        if (!turboBtn.isEnabled) return
         turboBtn.isEnabled = false
         turboBtn.text = "Otimizando…"
         turboResult.text = ""
@@ -262,7 +295,8 @@ class MainActivity : Activity() {
             runOnUiThread {
                 turboBtn.isEnabled = true
                 turboBtn.text = "⚡  TURBO AGORA"
-                turboResult.text = "✔ ${r.appsClosed} apps verificados • ${Optimizer.fmt(r.freedBytes)} de RAM liberados\n" +
+                turboResult.text = (if (r.freedBytes < 10L shl 20) "✔ A memória já estava boa, quase nada a liberar\n"
+                    else "✔ ${Optimizer.fmt(r.freedBytes)} de RAM liberados\n") +
                     "Agora: ${Optimizer.fmt(r.after.availBytes)} livres"
                 refresh()
             }
@@ -306,6 +340,11 @@ class MainActivity : Activity() {
 
     private fun runFull() {
         if (fullRunning) return
+        val bat = getSystemService(android.os.BatteryManager::class.java)
+        if (bat.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) in 0..29 && !bat.isCharging) {
+            toast("Bateria abaixo de 30%. Ponha na carga: a recompilação gasta bastante.")
+            return
+        }
         fullRunning = true
         shFull.isEnabled = false
         shFull.text = "Otimizando…"
@@ -321,13 +360,14 @@ class MainActivity : Activity() {
                 val r = Shell.run(cmd)
                 log(if (r.ok) "  ✔ ok" else if (ignoreFail) "  – não suportado neste aparelho" else "  ✖ ${r.out.take(160)}")
             }
+            Saved.snapshot(this)
             step("Liberando ajustes do sistema para o Acelerador",
                 "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS")
             step("Animações 0.5x",
-                "settings put global window_animation_scale 0.5; settings put global transition_animation_scale 0.5; " +
+                "settings put global window_animation_scale 0.5 && settings put global transition_animation_scale 0.5 && " +
                     "settings put global animator_duration_scale 0.5")
             step("Desligando buscas Wi-Fi/Bluetooth em segundo plano",
-                "settings put global wifi_scan_always_enabled 0; settings put global ble_scan_always_enabled 0")
+                "settings put global wifi_scan_always_enabled 0 && settings put global ble_scan_always_enabled 0")
             step("Encerrando processos em segundo plano", "am kill-all")
             step("Limpando o cache de todos os apps", "pm trim-caches 999G")
             step("Manutenção do armazenamento (TRIM)", "sm idle-maint run", ignoreFail = true)
@@ -389,7 +429,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_CLEAR_CACHE) {
             val gained = Optimizer.storage().freeBytes - cacheFreeBefore
-            cleanStatus.text = if (resultCode == RESULT_OK)
+            cleanResult.text = if (resultCode == RESULT_OK)
                 "✔ Cache de todos os apps limpo • ${Optimizer.fmt(gained.coerceAtLeast(0))} liberados"
             else "Limpeza cancelada."
             refresh()
@@ -397,35 +437,7 @@ class MainActivity : Activity() {
     }
 
     private fun scanJunk() {
-        if (!ensureFiles()) return
-        cleanStatus.text = "Procurando lixo…"
-        Thread {
-            val scan = Optimizer.scanJunk()
-            runOnUiThread { confirmJunk(scan) }
-        }.start()
-    }
-
-    private fun confirmJunk(scan: Optimizer.JunkScan) {
-        val n = scan.files.size + scan.dirs.size
-        if (n == 0) { cleanStatus.text = "✔ Nenhum lixo encontrado."; return }
-        val root = android.os.Environment.getExternalStorageDirectory().path
-        val preview = (scan.dirs + scan.files).take(40).joinToString("\n") { "• " + it.path.removePrefix(root) } +
-            if (n > 40) "\n… e mais ${n - 40}" else ""
-        val msg = "Encontrado: ${Optimizer.fmt(scan.totalBytes)} em $n itens" +
-            (if (scan.apkCount > 0) " (inclui ${scan.apkCount} instaladores .apk)" else "") +
-            ".\n\nFotos, vídeos, músicas e documentos não são tocados.\n\n$preview"
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Arquivos lixo")
-            .setMessage(msg)
-            .setPositiveButton("Apagar tudo") { _, _ ->
-                cleanStatus.text = "Apagando…"
-                Thread {
-                    val freed = Optimizer.deleteJunk(scan)
-                    runOnUiThread { cleanStatus.text = "✔ ${Optimizer.fmt(freed)} liberados."; refresh() }
-                }.start()
-            }
-            .setNegativeButton("Cancelar") { _, _ -> cleanStatus.text = "" }
-            .show()
+        if (ensureFiles()) startActivity(Intent(this, CleanActivity::class.java))
     }
 
     private fun setAnim(scale: Float) {

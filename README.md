@@ -7,7 +7,9 @@ que **realmente funcionam** em Android sem root.
 |---|---|
 | **Turbo de memória** | Fecha os processos parados em segundo plano de todos os apps (exceto teclado, launcher e papel de parede) e mostra a RAM liberada. Também existe como botão nas Configurações rápidas. |
 | **Limpar cache de todos os apps** | Usa a função oficial do Android 11+ que apaga o cache de todos os apps de uma vez. |
-| **Arquivos lixo** | Procura miniaturas, pastas de cache/temp/log, arquivos `.tmp/.log/.bak`, instaladores `.apk` e pastas vazias. Mostra a lista antes de apagar. Nunca mexe em fotos, vídeos, músicas e documentos nem em `Android/data`. |
+| **Lixo e arquivos grandes** | Separa miniaturas, temporários, caches, registros, instaladores `.apk` e pastas vazias, e lista arquivos com 100 MB ou mais. Você marca o que apagar. Nunca mexe em `.nomedia` nem em `Android/`. |
+| **O que mais ajuda agora** | Dicas conforme o estado do aparelho: espaço, calor, tempo sem reiniciar, memória e animações. |
+| **Desfazer** | Volta animações e buscas aos valores originais; descongela e libera apps. |
 | **Animações 0.5x / desligadas** | A melhoria mais perceptível: tudo abre e fecha mais rápido. |
 | **Buscas Wi-Fi/Bluetooth em segundo plano** | Desliga as varreduras constantes de localização. |
 | **Apps esquecidos** | Lista os apps sem uso há 30+ dias, do maior para o menor, com atalho para desinstalar/desativar. |

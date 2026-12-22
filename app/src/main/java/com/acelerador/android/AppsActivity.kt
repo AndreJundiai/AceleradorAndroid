@@ -3,12 +3,12 @@ package com.acelerador.android
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import com.acelerador.android.Ui.dp
 
@@ -20,16 +20,13 @@ class AppsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(28), dp(16), dp(32))
-        }
+        val col = Ui.column(this)
         col.addView(Ui.text(this, "📦 Apps esquecidos", 26f, Ui.ACCENT, bold = true))
         header = Ui.text(this, "Analisando…", 14f, Ui.SUB).apply { setPadding(0, dp(4), 0, dp(14)) }
         col.addView(header)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(list)
-        setContentView(ScrollView(this).apply { setBackgroundColor(Ui.BG); addView(col) })
+        setContentView(Ui.screen(this, col))
     }
 
     override fun onResume() {
@@ -40,7 +37,7 @@ class AppsActivity : Activity() {
     private fun load() {
         Thread {
             val apps = Optimizer.forgottenApps(this)
-            runOnUiThread { render(apps) }
+            runOnUiThread { if (!isDestroyed) render(apps) }
         }.start()
     }
 
@@ -68,8 +65,10 @@ class AppsActivity : Activity() {
             "Desinstale o que não precisa. Se for um app do fabricante, use \"Detalhes\" → Desativar."
         val now = System.currentTimeMillis()
         val shizuku = Shell.ready(this)
+        val frozen = Saved.marked(this, "frozen")
+        val blocked = Saved.marked(this, "blocked")
         if (shizuku) header.append("\n\nCongelar = desativa o app sem apagar (reversível). " +
-            "Bloquear 2º plano = o app só roda quando você abre.")
+            "Bloquear 2º plano = o app só roda quando você abre, e as notificações dele podem atrasar ou não chegar.")
         for (a in apps) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -101,13 +100,19 @@ class AppsActivity : Activity() {
                 },
             ))
             if (shizuku) card.addView(Ui.row(this,
-                Ui.button(this, "Congelar") { b ->
-                    // Desativa o app (some da tela e não roda mais). Reversível em Detalhes → Ativar.
-                    shell(b, "pm disable-user --user 0 ${a.pkg}", "${a.label} congelado") { load() }
+                Ui.button(this, if (a.pkg in frozen) "Descongelar" else "Congelar") { b ->
+                    val on = a.pkg !in frozen
+                    shell(b, if (on) "pm disable-user --user 0 ${a.pkg}" else "pm enable --user 0 ${a.pkg}",
+                        a.label + if (on) " congelado" else " voltou ao normal") { Saved.mark(this, "frozen", a.pkg, on); load() }
                 },
-                Ui.button(this, "Bloquear 2º plano") { b ->
-                    shell(b, "cmd appops set ${a.pkg} RUN_ANY_IN_BACKGROUND ignore; " +
-                        "am set-standby-bucket ${a.pkg} restricted", "${a.label} não roda mais em segundo plano") { }
+                Ui.button(this, if (a.pkg in blocked) "Liberar 2º plano" else "Bloquear 2º plano") { b ->
+                    val on = a.pkg !in blocked
+                    val bucket = if (!on) "active" else if (Build.VERSION.SDK_INT >= 30) "restricted" else "rare"
+                    val mode = if (on) "ignore" else "allow"
+                    shell(b, "cmd appops set ${a.pkg} RUN_ANY_IN_BACKGROUND $mode && am set-standby-bucket ${a.pkg} $bucket",
+                        a.label + if (on) " bloqueado em segundo plano" else " liberado em segundo plano") {
+                        Saved.mark(this, "blocked", a.pkg, on); load()
+                    }
                 },
             ))
             list.addView(card)

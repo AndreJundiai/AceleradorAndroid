@@ -17,7 +17,6 @@ import android.os.Process
 import android.os.StatFs
 import android.os.storage.StorageManager
 import android.provider.Settings
-import java.io.File
 import java.util.Locale
 
 /** Toda a lógica de otimização, sem dependências de interface. */
@@ -125,62 +124,6 @@ object Optimizer {
     fun clearAllCachesIntent(): Intent? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Intent(StorageManager.ACTION_CLEAR_APP_CACHE) else null
 
-    data class JunkScan(val files: List<File>, val dirs: List<File>, val totalBytes: Long, val apkCount: Int)
-
-    private val junkDirNames = setOf(".thumbnails", ".cache", "cache", "caches", "lost.dir", ".tmp", "tmp", "temp", ".temp", "log", "logs")
-    private val junkExt = setOf("tmp", "temp", "log", "bak", "dmp", "chk", "old")
-
-    /**
-     * Procura lixo no armazenamento compartilhado: miniaturas, pastas de cache/temp/log,
-     * arquivos temporários, instaladores .apk já baixados e pastas vazias.
-     * Fotos, vídeos, músicas e documentos nunca entram.
-     */
-    fun scanJunk(): JunkScan {
-        val root = Environment.getExternalStorageDirectory()
-        val files = ArrayList<File>()
-        val dirs = ArrayList<File>()
-        var total = 0L
-        var apks = 0
-
-        fun walk(dir: File, depth: Int) {
-            if (depth > 12) return
-            val children = dir.listFiles() ?: return
-            for (f in children) {
-                val name = f.name.lowercase(Locale.ROOT)
-                if (f.isDirectory) {
-                    // Android/data e Android/obb pertencem aos apps (jogos guardam dados lá).
-                    if (depth == 0 && name == "android") continue
-                    if (name in junkDirNames) {
-                        val size = dirSize(f)
-                        if (size > 0) { dirs += f; total += size }
-                        else if (f.listFiles().isNullOrEmpty()) dirs += f
-                        continue
-                    }
-                    walk(f, depth + 1)
-                    if (f.listFiles()?.isEmpty() == true) dirs += f // pasta vazia
-                } else {
-                    val ext = name.substringAfterLast('.', "")
-                    when {
-                        ext in junkExt || f.length() == 0L -> { files += f; total += f.length() }
-                        ext == "apk" -> { files += f; total += f.length(); apks++ }
-                    }
-                }
-            }
-        }
-        walk(root, 0)
-        return JunkScan(files, dirs, total, apks)
-    }
-
-    fun deleteJunk(scan: JunkScan): Long {
-        var freed = 0L
-        for (f in scan.files) { val s = f.length(); if (f.delete()) freed += s }
-        for (d in scan.dirs) { val s = dirSize(d); if (d.deleteRecursively()) freed += s }
-        return freed
-    }
-
-    private fun dirSize(dir: File): Long =
-        dir.walkTopDown().maxDepth(20).filter { it.isFile }.sumOf { it.length() }
-
     // ---------------------------------------------------------------- animações / sistema
 
     fun hasSecureSettings(ctx: Context): Boolean =
@@ -191,6 +134,7 @@ object Optimizer {
 
     /** 0.5 = tudo abre na metade do tempo; 0 = instantâneo. */
     fun setAnimationScale(ctx: Context, scale: Float): Boolean = try {
+        Saved.snapshot(ctx)
         val cr = ctx.contentResolver
         Settings.Global.putFloat(cr, Settings.Global.WINDOW_ANIMATION_SCALE, scale)
         Settings.Global.putFloat(cr, Settings.Global.TRANSITION_ANIMATION_SCALE, scale)
@@ -200,6 +144,7 @@ object Optimizer {
 
     /** Desliga as buscas de Wi-Fi/Bluetooth em segundo plano (economiza bateria e CPU). */
     fun disableBackgroundScans(ctx: Context): Boolean = try {
+        Saved.snapshot(ctx)
         val cr = ctx.contentResolver
         Settings.Global.putInt(cr, "wifi_scan_always_enabled", 0)
         Settings.Global.putInt(cr, "ble_scan_always_enabled", 0)
@@ -236,15 +181,18 @@ object Optimizer {
         }
         val pm = ctx.packageManager
         val cutoff = now - days * DAY
+        val managed = Saved.managed(ctx)
+        val keep = protectedPackages(ctx) + Shell.SHIZUKU_PKG
         val out = ArrayList<AppEntry>()
         for (app in pm.getInstalledApplications(0)) {
             if (app.flags and ApplicationInfo.FLAG_SYSTEM != 0) continue
-            if (app.packageName == ctx.packageName) continue
+            if (app.packageName == ctx.packageName || app.packageName in keep) continue
+            val isManaged = app.packageName in managed
             val last = lastUse[app.packageName] ?: 0L
-            if (last > cutoff) continue
+            if (last > cutoff && !isManaged) continue
             // Se o app foi instalado/atualizado recentemente, não está "esquecido".
             val installed = try { pm.getPackageInfo(app.packageName, 0).firstInstallTime } catch (_: Throwable) { 0L }
-            if (installed > cutoff) continue
+            if (installed > cutoff && !isManaged) continue
             val size = try {
                 val s = ssm.queryStatsForPackage(app.storageUuid, app.packageName, Process.myUserHandle())
                 s.appBytes + s.dataBytes + s.cacheBytes

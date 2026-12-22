@@ -2,15 +2,17 @@ package com.acelerador.android
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
+import android.os.Build
 import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 
 /** Pequeno kit de interface feito em código (sem bibliotecas extras = APK mínimo e rápido). */
@@ -28,6 +30,25 @@ object Ui {
 
     fun rounded(color: Int, radius: Float): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius }
+
+    fun column(ctx: Context) = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(ctx.dp(16), ctx.dp(20), ctx.dp(16), ctx.dp(32))
+    }
+
+    /** Tela com rolagem que respeita a barra de status e a de navegação (Android 15 desenha atrás delas). */
+    fun screen(ctx: Context, content: View): ScrollView = ScrollView(ctx).apply {
+        setBackgroundColor(BG)
+        clipToPadding = false
+        addView(content)
+        setOnApplyWindowInsetsListener { v, i ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+            }
+            i
+        }
+    }
 
     fun card(ctx: Context, title: String, subtitle: String? = null): LinearLayout =
         LinearLayout(ctx).apply {
@@ -87,7 +108,4 @@ object Ui {
         bar.progressTintList = ColorStateList.valueOf(c)
     }
 
-    fun colorFor(percent: Int) = when { percent >= 85 -> BAD; percent >= 70 -> WARN; else -> ACCENT }
-
-    @Suppress("unused") val TRANSPARENT = Color.TRANSPARENT
 }
