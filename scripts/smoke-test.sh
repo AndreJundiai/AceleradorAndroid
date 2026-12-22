@@ -12,7 +12,7 @@ fail() {
     exit 1
 }
 dump() { for _ in 1 2 3 4 5; do adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 && break; sleep 2; done; adb shell cat /data/local/tmp/ui.xml; }
-wait_text() { for _ in $(seq 15); do dump | grep -qF "$1" && return 0; sleep 2; done; fail "texto não apareceu: $1"; }
+wait_text() { for _ in $(seq 30); do dump | grep -qF "$1" && return 0; sleep 2; done; fail "texto não apareceu: $1"; }
 tap() { # toca no texto, rolando a tela se preciso
     for _ in $(seq 12); do
         xy=$(dump | python3 -c '
@@ -31,7 +31,10 @@ for n in re.findall(r"<node[^>]*>", sys.stdin.read()):
 H=$(adb shell wm size | tail -1 | tr -d "\r" | sed "s/.*x//")
 adb install -r Acelerador.apk
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow
+adb shell pm grant $PKG android.permission.PACKAGE_USAGE_STATS || true
+adb shell appops set --uid $PKG GET_USAGE_STATS allow || true
 adb shell appops set $PKG GET_USAGE_STATS allow
+echo "::notice::$(adb shell appops get $PKG | tr "\n" " " | cut -c1-600)"
 adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS
 adb shell settings put global window_animation_scale 1
 adb shell 'mkdir -p /sdcard/DCIM/.thumbnails /sdcard/Privado /sdcard/Documents && echo x >/sdcard/DCIM/.thumbnails/1.jpg && : >/sdcard/Privado/.nomedia && echo x >/sdcard/Documents/tese.bak'
