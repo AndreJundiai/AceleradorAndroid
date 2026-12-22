@@ -3,7 +3,14 @@
 set -eu
 PKG=com.acelerador.android
 EXACT=0
-fail() { echo "::error::$1"; adb logcat -d -b crash | tail -40 | tr '\n' '|' | sed 's/^/::error::/'; exit 1; }
+fail() {
+    echo "::error::$1"
+    echo "::error::tela: $(dump | grep -o 'text="[^"]\+"' | head -25 | tr '\n' ' ' | cut -c1-1500)"
+    echo "::error::foco: $(adb shell dumpsys window | grep -m2 -E 'mCurrentFocus|mFocusedApp' | tr '\n' ' ')"
+    echo "::error::dump: $(adb shell uiautomator dump /data/local/tmp/ui.xml 2>&1 | head -3 | tr '\n' ' ')"
+    echo "::error::crash: $(adb logcat -d -b crash | tail -40 | tr '\n' '|' | cut -c1-3000)"
+    exit 1
+}
 dump() { for _ in 1 2 3 4 5; do adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 && break; sleep 2; done; adb shell cat /data/local/tmp/ui.xml; }
 wait_text() { for _ in $(seq 15); do dump | grep -qF "$1" && return 0; sleep 2; done; fail "texto não apareceu: $1"; }
 tap() { # toca no texto, rolando a tela se preciso
