@@ -45,7 +45,7 @@ for n in re.findall(r"<node[^>]*>", sys.stdin.read()):
 H=$(adb shell wm size | tail -1 | tr -d "\r" | sed "s/.*x//")
 adb shell settings put global hide_error_dialogs 1
 adb install -r Acelerador.apk
-adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow
+adb shell appops set --uid $PKG MANAGE_EXTERNAL_STORAGE allow
 adb shell pm grant $PKG android.permission.PACKAGE_USAGE_STATS || true
 adb shell appops set --uid $PKG GET_USAGE_STATS allow || true
 adb shell appops set $PKG GET_USAGE_STATS allow
