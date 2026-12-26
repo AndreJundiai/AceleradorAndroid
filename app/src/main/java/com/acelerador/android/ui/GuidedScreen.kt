@@ -71,7 +71,8 @@ import kotlin.math.abs
     var round by remember { mutableIntStateOf(0) }           // recomeça o teste a cada resposta
     var ready by remember(round) { mutableStateOf(false) }   // só libera a resposta depois do teste
     var full by remember(round) { mutableStateOf(false) }
-    BackHandler { if (full) full = false else onClose() }
+    // No teste de toque, arrastar da borda vale como "voltar" para o Android: ali só o botão Terminar sai.
+    BackHandler { if (!full) onClose() else if (test != Guided.TOUCH) full = false }
 
     if (full) {
         Immersive()
@@ -89,7 +90,7 @@ import kotlin.math.abs
                     Guided.LIGHT -> SensorTest(hw, test, "Cubra o topo da tela e depois aponte para a luz. O número precisa mudar.", "lux") { ready = true }
                     Guided.PROX -> SensorTest(hw, test, "Aproxime e afaste a mão do topo da tela. O número precisa mudar.", "cm") { ready = true }
                     Guided.SCREEN -> { Note("A tela inteira ficará em 5 cores. Toque para passar. Procure pontos, linhas ou manchas."); Primary("Começar") { full = true } }
-                    Guided.TOUCH -> { Note("Passe o dedo até pintar todos os quadrados. Se algum não pintar, toque em Terminar."); Primary("Começar") { full = true } }
+                    Guided.TOUCH -> { Note("Passe o dedo até pintar todos os quadrados. Nas bordas, arraste de cima para baixo. Se algum não pintar, toque em Terminar."); Primary("Começar") { full = true } }
                     Guided.SOUND -> SoundTest(hw) { ready = true }
                     Guided.MIC -> MicTest(hw) { ready = true }
                     Guided.CAMERA -> CameraTest { ready = true }

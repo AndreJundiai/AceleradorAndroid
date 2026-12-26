@@ -117,7 +117,8 @@ elif [ "$MODE" = guided ]; then
     done
     tap "Testar: Toque"; EXACT=1; tap "Começar"; EXACT=0; sleep 1
     W=$(adb shell wm size | tail -1 | tr -d "\r" | sed 's/.*: //;s/x.*//')
-    for r in $(seq 0 10); do y=$(( (2*r+1)*H/22 )); adb shell input swipe 60 $y $((W-60)) $y 700; done
+    adb shell input swipe 8 $((H/2)) $((W/2)) $((H/2)) 300; sleep 1; dump | grep -q "Terminar (" || fail "gesto na borda saiu do teste de toque"
+    for r in $(seq 0 10); do y=$(( (2*r+1)*H/22 )); adb shell input swipe 150 $y $((W-60)) $y 700; done
     # Só libera a resposta se todos os quadrados foram pintados.
     wait_text "Funcionou?"; EXACT=1; tap "Funcionou"; EXACT=0; wait_text "Você confirmou que funcionou"; shot toque
 else
