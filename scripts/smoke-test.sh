@@ -51,6 +51,7 @@ find_up() { # olha um pouco abaixo e depois sobe
     for _ in $(seq 18); do [ -n "$(pos "$1")" ] && return 0; adb shell input swipe 300 $((H*3/10)) 300 $((H*6/10)) 400; sleep 1; done
     fail "não achei subindo a lista: $1"
 }
+H=$(adb shell wm size | tail -1 | tr -d "\r" | sed "s/.*x//")
 note() { echo "::notice::$(printf '%s' "$1" | tr '\n' ' ' | cut -c1-3500)"; }
 top() { for _ in $(seq 14); do adb shell input swipe 300 $((H*3/10)) 300 $((H*8/10)) 100; done; sleep 1; }
 shot() { adb exec-out screencap -p > "tela-$1.png"; }
