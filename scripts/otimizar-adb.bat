@@ -9,7 +9,7 @@ adb shell settings put global animator_duration_scale 0.5
 adb shell pm trim-caches 999G
 adb shell sm fstrim
 echo Recompilando todos os apps para velocidade (pode levar 5-20 min)...
-adb shell pm compile -a -m speed-profile -f
+adb shell pm compile -a -m speed-profile
 adb shell cmd package bg-dexopt-job
 echo Pronto! Reinicie o celular.
 pause

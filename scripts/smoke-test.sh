@@ -63,6 +63,9 @@ wait_text "Testes automáticos"
 if [ "$MODE" = diag ]; then
     # Valores conhecidos no emulador, para conferir que o app lê o sistema de verdade.
     adb emu power health good >/dev/null; adb shell dumpsys battery set temp 437; adb shell dumpsys battery set level 80
+    adb shell cmd thermalservice override-status 3
+    adb shell am crash $PKG; sleep 3; adb logcat -b crash -c   # falha proposital, para o app encontrar depois
+    adb shell am start -W -n $PKG/.MainActivity; wait_text "Testes automáticos"
     tap "Fazer diagnóstico"; sleep 5
     for _ in $(seq 60); do dump | grep -qF "Diagnóstico concluído" && break; sleep 4; done
     wait_text "Diagnóstico concluído"; sleep 2
@@ -76,6 +79,8 @@ print("::notice::"+"~".join(k+" | "+x["status"]+" | "+x["value"] for k,x in r.it
 ids="ram ram_test disk_space disk_write disk_read disk_integrity bat_temp bat_volt bat_health bat_cycles thermal cpu_info cpu_speed exits".split()
 assert not [i for i in ids if i not in r], "faltam itens"
 assert r["bat_temp"]["value"]=="43,7 °C" and r["bat_temp"]["status"]=="WARN", r["bat_temp"]
+assert r["thermal"]["value"]=="Severo" and r["thermal"]["status"]=="PROBLEM", r["thermal"]
+assert r["exits"]["value"].startswith("1 erros") and r["exits"]["status"]=="WARN", r["exits"]
 gb=int(sys.argv[1])/1048576
 assert abs(float(r["ram"]["value"].split(" de ")[1].split(" ")[0].replace(",","."))-gb)<0.05, (r["ram"],gb)
 assert r["ram_test"]["status"]=="OK" and r["disk_integrity"]["status"]=="OK"

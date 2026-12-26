@@ -22,7 +22,7 @@ echo "== Desfragmentando o armazenamento (TRIM) =="
 adb shell sm fstrim 2>/dev/null || echo "(não suportado neste aparelho)"
 
 echo "== Recompilando todos os apps para velocidade (pode levar 5-20 min) =="
-adb shell pm compile -a -m speed-profile -f
+adb shell pm compile -a -m speed-profile
 adb shell cmd package bg-dexopt-job
 
 echo "Pronto! Reinicie o celular."
