@@ -47,7 +47,9 @@ H=$(adb shell wm size | tail -1 | tr -d "\r" | sed "s/.*x//")
 note() { echo "::notice::$(printf '%s' "$1" | tr '\n' ' ' | cut -c1-3500)"; }
 top() { for _ in $(seq 14); do adb shell input swipe 300 $((H*3/10)) 300 $((H*8/10)) 100; done; sleep 1; }
 shot() { adb exec-out screencap -p > "tela-$1.png"; }
-find_up() { for _ in $(seq 12); do dump | grep -qF "$1" && return 0; adb shell input swipe 300 $((H*3/10)) 300 $((H*6/10)) 300; done
+find_up() { # olha um pouco abaixo e depois sobe
+    for _ in 1 2 3; do dump | grep -qF "$1" && return 0; adb shell input swipe 300 $((H*6/10)) 300 $((H*4/10)) 300; done
+    for _ in $(seq 16); do dump | grep -qF "$1" && return 0; adb shell input swipe 300 $((H*3/10)) 300 $((H*6/10)) 300; done
     fail "não achei subindo a lista: $1"; }
 nav() { LIMIT=$((H*2)); EXACT=1; tap "$1"; EXACT=0; LIMIT=""; sleep 1; }
 history() { adb shell 'cat $(ls -t /data/data/com.acelerador.android/files/historico/*.json | head -1)'; }
