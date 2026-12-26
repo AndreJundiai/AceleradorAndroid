@@ -101,14 +101,15 @@ elif [ "$MODE" = guided ]; then
     for t in "Wi-Fi" "Microfone" "Alto-falante" "Toque"; do
         find_up "Testar: $t"; echo "$(date +%T) $t"; tap "Testar: $t"; wait_text "Como fazer"; adb shell input keyevent BACK; sleep 1
     done
-    # Sensores mudam a tela sem parar, então confere no sistema se o app está mesmo ouvindo o sensor.
-    for t in "Sensor de luz" "Girosc" "Acel"; do
-        find_up "Testar: $t"; tap "Testar: $t"; sleep 2
-        adb shell dumpsys sensorservice | sed -n '/active connections/,$p' | grep -q "$PKG" || fail "sensor não ligou: $t"
+    # Muda o valor do sensor no emulador e exige que o app perceba.
+    for t in "Sensor de luz:light:500" "Girosc:gyroscope:2:2:2" "Acel:acceleration:5:5:5"; do
+        name=${t%%:*}; rest=${t#*:}; sensor=${rest%%:*}
+        adb emu sensor set $sensor 0 >/dev/null
+        find_up "Testar: $name"; tap "Testar: $name"; wait_text "Nenhuma mudança"
+        adb emu sensor set $sensor ${rest#*:} >/dev/null; wait_text "Mudança detectada pelo app"
         adb shell input keyevent BACK; sleep 1
-        adb shell pidof $PKG >/dev/null || fail "app fechou no teste: $t"
     done
-    find_up "Testar: Toque"; tap "Testar: Toque"; EXACT=1; tap "Começar"; EXACT=0; sleep 1
+    tap "Testar: Toque"; EXACT=1; tap "Começar"; EXACT=0; sleep 1
     W=$(adb shell wm size | tail -1 | tr -d "\r" | sed 's/.*: //;s/x.*//')
     for r in $(seq 0 10); do y=$(( (2*r+1)*H/22 )); adb shell input swipe 60 $y $((W-60)) $y 700; done
     # Só libera a resposta se todos os quadrados foram pintados.
