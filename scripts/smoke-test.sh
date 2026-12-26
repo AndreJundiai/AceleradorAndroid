@@ -117,6 +117,7 @@ elif [ "$MODE" = guided ]; then
     done
     tap "Testar: Toque"; EXACT=1; tap "Começar"; EXACT=0; sleep 1
     W=$(adb shell wm size | tail -1 | tr -d "\r" | sed 's/.*: //;s/x.*//')
+    sleep 2; xy=$(pos "Got it"); if [ -n "$xy" ]; then adb shell input tap $xy; sleep 1; fi   # aviso do Android sobre tela cheia
     adb shell input swipe 8 $((H/2)) $((W/2)) $((H/2)) 300; sleep 1; dump | grep -q "Terminar (" || fail "gesto na borda saiu do teste de toque"
     for r in $(seq 0 10); do y=$(( (2*r+1)*H/22 )); adb shell input swipe 150 $y $((W-60)) $y 700; done
     # Só libera a resposta se todos os quadrados foram pintados.
