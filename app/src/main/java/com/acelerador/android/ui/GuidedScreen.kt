@@ -155,7 +155,9 @@ import kotlin.math.abs
                 while (true) for (c in awaitPointerEvent().changes) {
                     if (c.pressed) {
                         // Inclui os pontos intermediários para um gesto rápido não deixar buracos.
-                        for (p in c.historical.map { it.position } + c.position) {
+                        val from = if (c.previousPressed) c.previousPosition else c.position
+                        for (step in 0..10) {
+                            val p = from + (c.position - from) * (step / 10f)
                             val x = (p.x / size.width * cols).toInt(); val y = (p.y / size.height * rows).toInt()
                             if (x in 0 until cols && y in 0 until rows) painted = painted + (y * cols + x)
                         }
