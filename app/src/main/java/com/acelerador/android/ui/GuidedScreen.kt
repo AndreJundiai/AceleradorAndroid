@@ -1,6 +1,7 @@
 package com.acelerador.android.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -45,8 +47,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.acelerador.android.diag.Hardware
 import com.acelerador.android.model.CheckResult
@@ -68,6 +74,7 @@ import kotlin.math.abs
     BackHandler { if (full) full = false else onClose() }
 
     if (full) {
+        Immersive()
         if (test == Guided.SCREEN) ColorTest { full = false; ready = true } else TouchTest { full = false; ready = true }
         return
     }
@@ -136,6 +143,18 @@ import kotlin.math.abs
     Body(if (changed) "Mudança detectada pelo app." else "Nenhuma mudança detectada até agora.")
 }
 
+/** Esconde as barras: sem isso, arrastar na borda aciona os gestos do Android e sai do teste. */
+@Composable private fun Immersive() {
+    val view = LocalView.current
+    val window = (LocalContext.current as? Activity)?.window ?: return
+    DisposableEffect(Unit) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { bars.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+}
+
 @Composable private fun ColorTest(done: () -> Unit) {
     val colors = listOf(Color.Red, Color.Green, Color.Blue, Color.White, Color.Black)
     var i by remember { mutableIntStateOf(0) }
@@ -150,7 +169,7 @@ import kotlin.math.abs
     var finished by remember { mutableStateOf(false) }
     val green = MaterialTheme.colorScheme.primary
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Canvas(Modifier.fillMaxSize().pointerInput(Unit) {
+        Canvas(Modifier.fillMaxSize().systemGestureExclusion().pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) for (c in awaitPointerEvent().changes) {
                     if (c.pressed) {
