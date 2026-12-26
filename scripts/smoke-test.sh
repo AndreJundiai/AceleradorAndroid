@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Teste em emulador: abre o app publicado, confere as telas e apaga lixo de verdade.
+# Teste em emulador com o APK final. Uso: smoke-test.sh diag | files
 set -eu
+MODE=$1   # diag ou files
 PKG=com.acelerador.android
 EXACT=0
 fail() {
@@ -43,32 +44,86 @@ for n in re.findall(r"<node[^>]*>", sys.stdin.read()):
     fail "não achei para tocar: $1"
 }
 H=$(adb shell wm size | tail -1 | tr -d "\r" | sed "s/.*x//")
+note() { echo "::notice::$(printf '%s' "$1" | tr '\n' ' ' | cut -c1-3500)"; }
+top() { for _ in 1 2 3 4 5 6 7 8; do adb shell input swipe 300 $((H*3/10)) 300 $((H*8/10)) 120; done; sleep 1; }
+shot() { # imagem pequena, dividida em anotações, para conferir a tela
+    adb exec-out screencap -p > "$1.png"
+    convert "$1.png" -resize 330x -quality 38 "$1.jpg" 2>/dev/null || return 0
+    base64 -w0 "$1.jpg" > "$1.b64"; echo "::group::$1"; split -b 3900 -d "$1.b64" "$1.part."
+    for p in "$1".part.*; do echo "::notice title=$p::$(cat "$p")"; done; echo "::endgroup::"
+}
+history() { adb shell 'cat $(ls -t /data/data/com.acelerador.android/files/historico/*.json | head -1)'; }
+
 adb shell settings put global hide_error_dialogs 1
 adb install -r Acelerador.apk
-adb shell appops set --uid $PKG MANAGE_EXTERNAL_STORAGE allow
-adb shell pm grant $PKG android.permission.PACKAGE_USAGE_STATS || true
-adb shell appops set --uid $PKG GET_USAGE_STATS allow || true
-adb shell appops set $PKG GET_USAGE_STATS allow
-echo "::notice::$(adb shell appops get $PKG | tr "\n" " " | cut -c1-600)"
-adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS
-adb shell settings put global window_animation_scale 1
-adb shell 'mkdir -p /sdcard/DCIM/.thumbnails /sdcard/Privado /sdcard/Documents && echo x >/sdcard/DCIM/.thumbnails/1.jpg && : >/sdcard/Privado/.nomedia && echo x >/sdcard/Documents/tese.bak'
+adb root >/dev/null; sleep 3; adb wait-for-device
+if [ "$MODE" = files ]; then adb shell appops set --uid $PKG MANAGE_EXTERNAL_STORAGE allow; adb shell pm grant $PKG android.permission.PACKAGE_USAGE_STATS || true
+    adb shell appops set --uid $PKG GET_USAGE_STATS allow; adb shell appops set $PKG GET_USAGE_STATS allow; fi
 adb shell am start -W -n $PKG/.MainActivity
-wait_text "Estado do aparelho"; wait_text "O que mais ajuda agora"
-tap "TURBO AGORA"; wait_text "livres"
-tap "0.5x  (r"; sleep 2
-[ "$(adb shell settings get global window_animation_scale | tr -d '\r')" = 0.5 ] || fail "animação não mudou"
-tap "Desfazer ajustes"; sleep 2
-[ "$(adb shell settings get global window_animation_scale | tr -d '\r' | cut -c1)" = 1 ] || fail "desfazer não funcionou"
-tap "Ver apps sem uso"; wait_text "Apps esquecidos"; sleep 3
-adb shell input keyevent BACK; sleep 1
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity
-tap "Procurar lixo"; wait_text "Miniaturas"
-tap " itens ("; wait_text "não pode ser desfeito"
-EXACT=1; tap "$(dump | grep -o 'text="A[Pp][Aa][Gg][Aa][Rr]"' | tail -1 | cut -d'"' -f2)"; EXACT=0
-wait_text "itens apagados"
-adb shell ls /sdcard/DCIM/.thumbnails/1.jpg >/dev/null 2>&1 && fail "miniatura não foi apagada"
-adb shell ls /sdcard/Privado/.nomedia /sdcard/Documents/tese.bak >/dev/null || fail "apagou arquivo pessoal"
+wait_text "Testes automáticos"
+
+if [ "$MODE" = diag ]; then
+    # Valores conhecidos no emulador, para conferir que o app lê o sistema de verdade.
+    adb emu power health good >/dev/null; adb shell dumpsys battery set temp 437; adb shell dumpsys battery set level 80
+    tap "Fazer diagnóstico"; sleep 5
+    for _ in $(seq 60); do dump | grep -qF "Diagnóstico concluído" && break; sleep 4; done
+    wait_text "Diagnóstico concluído"; sleep 2
+    shot diag
+    history > h.json
+    python3 - "$(adb shell cat /proc/meminfo | awk '/MemTotal/{print $2}')" <<'PY' || fail "diagnóstico inválido"
+import json,sys
+r={x["id"]:x for x in json.load(open("h.json"))["results"]}
+for k,x in r.items():
+    if not k.startswith("g_"): print("::notice::"+k+" | "+x["status"]+" | "+x["value"])
+ids="ram ram_test disk_space disk_write disk_read disk_integrity bat_temp bat_volt bat_health bat_cycles thermal cpu_info cpu_speed exits".split()
+assert not [i for i in ids if i not in r], "faltam itens"
+assert r["bat_temp"]["value"]=="43,7 °C" and r["bat_temp"]["status"]=="WARN", r["bat_temp"]
+gb=int(sys.argv[1])/1048576
+assert abs(float(r["ram"]["value"].split(" de ")[1].split(" ")[0].replace(",","."))-gb)<0.05, (r["ram"],gb)
+assert r["ram_test"]["status"]=="OK" and r["disk_integrity"]["status"]=="OK"
+assert r["disk_write"]["metric"]>0 and r["disk_read"]["metric"]>0 and r["cpu_speed"]["metric"]>0
+PY
+    [ -z "$(adb shell ls /data/data/$PKG/files | grep teste-disco || true)" ] || fail "arquivo de teste ficou no disco"
+    # Cancelar no meio.
+    top; tap "Fazer diagnóstico"; sleep 1; tap "Cancelar"; wait_text "Teste cancelado"
+    [ -z "$(adb shell ls /data/data/$PKG/files | grep teste-disco || true)" ] || fail "cancelar deixou arquivo"
+    # Guiado: 3 respostas "não funcionou" viram Problema, 1 não.
+    tap "Testar: Vibra" || true
+    for i in 1 2 3; do EXACT=1; tap "Vibrar"; tap "Não funcionou"; EXACT=0; sleep 1
+        if [ $i = 1 ]; then wait_text "Falhou 1 de 1"; fi; done
+    wait_text "Falhou 3 vezes seguidas"; shot guiado; tap "Voltar"
+    # Abre cada teste guiado disponível para garantir que nenhum derruba o app.
+    for t in "Acel" "Girosc" "Sensor de luz" "Alto-falante" "Microfone" "Wi-Fi"; do
+        top; tap "Testar: $t"; wait_text "Como fazer"; sleep 4; adb shell input keyevent BACK; sleep 1; wait_text "Acelerador" || true
+    done
+    top; tap "Testar: Toque"; EXACT=1; tap "Começar"; EXACT=0; sleep 1
+    W=$(adb shell wm size | tail -1 | tr -d "\r" | sed 's/.*: //;s/x.*//')
+    for r in $(seq 0 10); do y=$(( (2*r+1)*H/22 )); adb shell input swipe 5 $y $((W-5)) $y 900; done
+    wait_text "Funcionou?"; adb shell input keyevent BACK
+    tap "Histórico"; wait_text "Guarda os 50"; wait_text "Salvar relatório"; shot historico
+else
+    adb shell 'mkdir -p /sdcard/DCIM/.thumbnails /sdcard/Privado /sdcard/Documents /sdcard/Movies /sdcard/Download
+      echo x >/sdcard/DCIM/.thumbnails/1.jpg; : >/sdcard/Privado/.nomedia; echo x >/sdcard/Documents/tese.bak
+      dd if=/dev/urandom of=/sdcard/Movies/a.bin bs=1048576 count=3; cp /sdcard/Movies/a.bin /sdcard/Download/b.bin' 2>/dev/null
+    tap "Pesando"; wait_text "Mais usados"; sleep 5; shot apps
+    note "apps: $(dump | grep -o 'text="[^"]\+"' | head -20)"
+    tap "Cache"; sleep 1; EXACT=1; tap "Arquivos"; EXACT=0; tap "Procurar arquivos"; wait_text "Busca concluída"
+    wait_text "Duplicados: 2"; dump | grep -q "tese.bak" && fail "listou arquivo pessoal"
+    tap "Movies/a.bin"; sleep 1; tap "Download/b.bin"; sleep 1   # a segunda cópia não pode ser marcada
+    top; wait_text "Revisar e apagar (1)"; shot arquivos
+    tap "Revisar e apagar"; wait_text "Apagar 1 arquivos?"; wait_text "Movies/a.bin"
+    EXACT=1; tap "Apagar"; EXACT=0; wait_text "1 arquivos apagados"
+    note "resultado: $(dump | grep -o 'text="1 arquivos apagados[^"]*"')"
+    adb shell ls /sdcard/Movies/a.bin >/dev/null 2>&1 && fail "não apagou o escolhido"
+    adb shell ls /sdcard/Download/b.bin /sdcard/Privado/.nomedia /sdcard/Documents/tese.bak /sdcard/DCIM/.thumbnails/1.jpg >/dev/null || fail "apagou o que não foi escolhido"
+    tap "Otimizar"; wait_text "Liberar espaço"
+    tap "Limpar cache do Acelerador"; EXACT=1; tap "Apagar"; EXACT=0; wait_text "Cache do Acelerador"
+    tap "Abrir armazenamento"; sleep 4; adb shell input keyevent BACK; wait_text "Depois da tela de armazenamento"; shot otimizar
+    adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS; adb shell settings put global window_animation_scale 1
+    tap "Pesando"; adb shell input keyevent HOME; sleep 1; adb shell am start -n $PKG/.MainActivity; sleep 2; tap "Otimizar"
+    EXACT=1; tap "0.5x"; EXACT=0; sleep 2; [ "$(adb shell settings get global window_animation_scale | tr -d '\r')" = 0.5 ] || fail "animação não mudou"
+    tap "Voltar ao que era"; sleep 2; [ "$(adb shell settings get global window_animation_scale | tr -d '\r' | cut -c1)" = 1 ] || fail "desfazer falhou"
+fi
 adb shell pidof $PKG >/dev/null || fail "app fechou sozinho"
 [ -z "$(adb logcat -d -b crash | grep "$PKG")" ] || fail "houve crash"
-echo "::notice::Teste em emulador OK"
+echo "::notice::Teste $MODE OK"

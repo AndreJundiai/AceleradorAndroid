@@ -1,4 +1,4 @@
-package com.acelerador.android
+package com.acelerador.android.optimize
 
 import android.content.Context
 import android.content.pm.PackageManager
