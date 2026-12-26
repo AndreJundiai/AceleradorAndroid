@@ -5,7 +5,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -17,42 +21,54 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Unit tests + release APK
+      - name: Testes unitários e APK
         run: |
           set -o pipefail
           ./gradlew --no-daemon testReleaseUnitTest assembleRelease 2>&1 | tee build.log || {
-            grep -E '^e: |FAILED|Error|error:|What went wrong' build.log | head -10 | sed 's/^/::error::/'; exit 1; }
-      - name: Rename
-        run: cp app/build/outputs/apk/release/app-release.apk Acelerador.apk
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Emulador Android 15, diagnóstico
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          profile: pixel_6
-          cores: 4
-          ram-size: 4096M
-          script: bash scripts/smoke-test.sh diag
-      - name: Emulador Android 15, arquivos e ajustes
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          profile: pixel_6
-          cores: 4
-          ram-size: 4096M
-          script: bash scripts/smoke-test.sh files
+            { grep -E '^e: |FAILED|error:' build.log | head -30; grep -A12 'What went wrong' build.log | head -30; } | tr '\n' '~' | cut -c1-3800 | sed 's/^/::error::/'; exit 1; }
+      - run: cp app/build/outputs/apk/release/app-release.apk Acelerador.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Acelerador-apk
           path: Acelerador.apk
-      - name: Publish release (download direto no celular)
+
+  emulador:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [diag, files]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Acelerador-apk
+      - name: Ativar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulador Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          script: bash scripts/smoke-test.sh ${{ matrix.parte }}
+
+  publicar:
+    needs: emulador
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Acelerador-apk
+      - name: Publicar para download no celular
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
