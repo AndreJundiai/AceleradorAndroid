@@ -47,8 +47,8 @@ H=$(adb shell wm size | tail -1 | tr -d "\r" | sed "s/.*x//")
 note() { echo "::notice::$(printf '%s' "$1" | tr '\n' ' ' | cut -c1-3500)"; }
 top() { for _ in $(seq 14); do adb shell input swipe 300 $((H*3/10)) 300 $((H*8/10)) 100; done; sleep 1; }
 shot() { adb exec-out screencap -p > "tela-$1.png"; }
-find_up() { for _ in $(seq 25); do dump | grep -qF "$1" && return 0; adb shell input swipe 300 $((H*3/10)) 300 $((H*6/10)) 300; done
-    for _ in $(seq 25); do adb shell input swipe 300 $((H*6/10)) 300 $((H*3/10)) 300; dump | grep -qF "$1" && return 0; done; }
+find_up() { for _ in $(seq 12); do dump | grep -qF "$1" && return 0; adb shell input swipe 300 $((H*3/10)) 300 $((H*6/10)) 300; done
+    fail "não achei subindo a lista: $1"; }
 nav() { LIMIT=$((H*2)); EXACT=1; tap "$1"; EXACT=0; LIMIT=""; sleep 1; }
 history() { adb shell 'cat $(ls -t /data/data/com.acelerador.android/files/historico/*.json | head -1)'; }
 
@@ -99,7 +99,7 @@ elif [ "$MODE" = guided ]; then
     wait_text "Falhou 3 vezes seguidas"; shot guiado; tap "Voltar"
     # Abre cada teste guiado disponível para garantir que nenhum derruba o app.
     for t in "Wi-Fi" "Microfone" "Alto-falante" "Toque"; do
-        find_up "Testar: $t"; tap "Testar: $t"; wait_text "Como fazer"; adb shell input keyevent BACK; sleep 1
+        find_up "Testar: $t"; echo "$(date +%T) $t"; tap "Testar: $t"; wait_text "Como fazer"; adb shell input keyevent BACK; sleep 1
     done
     # Sensores mudam a tela sem parar, então confere no sistema se o app está mesmo ouvindo o sensor.
     for t in "Sensor de luz" "Girosc" "Acel"; do

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -28,13 +29,13 @@ import com.acelerador.android.model.Guided
 import com.acelerador.android.model.Report
 import com.acelerador.android.model.Status
 
-@Composable fun DiagScreen(vm: DiagViewModel, modifier: Modifier) {
+@Composable fun DiagScreen(vm: DiagViewModel, list: LazyListState, modifier: Modifier) {
     val view = LocalView.current
     DisposableEffect(vm.running) { view.keepScreenOn = vm.running; onDispose { view.keepScreenOn = false } }
     val report = vm.report
     val previous = report?.let { vm.previousOf(it) }
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+    LazyColumn(modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp)) {
         item {
             Text("Acelerador", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text("Só valores medidos no seu aparelho.", Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

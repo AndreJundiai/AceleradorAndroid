@@ -3,6 +3,7 @@ package com.acelerador.android.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -26,6 +27,7 @@ enum class Tab(val label: String, val icon: String) {
     val diag: DiagViewModel = viewModel()
     val weight: WeightViewModel = viewModel()
     val optimize: OptimizeViewModel = viewModel()
+    val diagList = rememberLazyListState() // fica aqui para a lista não voltar ao topo depois de um teste guiado
     var tab by rememberSaveable { mutableStateOf(Tab.DIAG) }
 
     // Ao voltar das telas do sistema: relê permissões e compara antes e depois.
@@ -53,7 +55,7 @@ enum class Tab(val label: String, val icon: String) {
             }) { pad ->
                 val m = Modifier.padding(pad)
                 when (tab) {
-                    Tab.DIAG -> DiagScreen(diag, m)
+                    Tab.DIAG -> DiagScreen(diag, diagList, m)
                     Tab.WEIGHT -> WeightScreen(weight, optimize, m)
                     Tab.OPTIMIZE -> OptimizeScreen(optimize, weight, m)
                     Tab.HISTORY -> HistoryScreen(diag, m)

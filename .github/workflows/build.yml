@@ -35,6 +35,7 @@ jobs:
   emulador:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
