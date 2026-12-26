@@ -69,8 +69,8 @@ import com.acelerador.android.model.Status
         }
         items(Guided.entries, key = { it.name }) { t ->
             val r = report?.results?.get(t.id)
-            Section(t.title) {
-                ResultRow("Resultado", r, null)
+            Section(null) {
+                ResultRow(t.title, r, null)
                 if (r == null || r.status != Status.UNTESTED) Secondary("Testar: ${t.title}", enabled = !vm.running) { vm.guided = t }
             }
         }

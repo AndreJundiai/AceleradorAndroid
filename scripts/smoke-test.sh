@@ -29,7 +29,7 @@ dump() { # dispensa o aviso "não está respondendo" quando é de outro app do e
 }
 wait_text() { for _ in $(seq 30); do dump | grep -qF "$1" && return 0; sleep 2; done; fail "texto não apareceu: $1"; }
 tap() { # toca no texto, rolando a tela se preciso
-    for _ in $(seq 12); do
+    for _ in $(seq 30); do
         xy=$(dump | python3 -c '
 import re,sys
 for n in re.findall(r"<node[^>]*>", sys.stdin.read()):
@@ -37,7 +37,7 @@ for n in re.findall(r"<node[^>]*>", sys.stdin.read()):
     if t and b and (sys.argv[1]==t[1] if sys.argv[2]=="1" else sys.argv[1] in t[1]):
         x1,y1,x2,y2=map(int,b.groups())
         if y2-y1>30 and y2<int(sys.argv[3])*0.94: print((x1+x2)//2,(y1+y2)//2); break
-' "$1" "$EXACT" "$H")
+' "$1" "$EXACT" "${LIMIT:-$H}")
         [ -n "$xy" ] && { adb shell input tap $xy; return 0; }
         adb shell input swipe 300 $((H*7/10)) 300 $((H*4/10)) 500; sleep 1
     done
@@ -45,13 +45,9 @@ for n in re.findall(r"<node[^>]*>", sys.stdin.read()):
 }
 H=$(adb shell wm size | tail -1 | tr -d "\r" | sed "s/.*x//")
 note() { echo "::notice::$(printf '%s' "$1" | tr '\n' ' ' | cut -c1-3500)"; }
-top() { for _ in 1 2 3 4 5 6 7 8; do adb shell input swipe 300 $((H*3/10)) 300 $((H*8/10)) 120; done; sleep 1; }
-shot() { # imagem pequena, dividida em anotações, para conferir a tela
-    adb exec-out screencap -p > "$1.png"
-    convert "$1.png" -resize 330x -quality 38 "$1.jpg" 2>/dev/null || return 0
-    base64 -w0 "$1.jpg" > "$1.b64"; echo "::group::$1"; split -b 3900 -d "$1.b64" "$1.part."
-    for p in "$1".part.*; do echo "::notice title=$p::$(cat "$p")"; done; echo "::endgroup::"
-}
+top() { for _ in $(seq 14); do adb shell input swipe 300 $((H*3/10)) 300 $((H*8/10)) 100; done; sleep 1; }
+shot() { adb exec-out screencap -p > "tela-$1.png"; }
+nav() { LIMIT=$((H*2)); EXACT=1; tap "$1"; EXACT=0; LIMIT=""; sleep 1; }
 history() { adb shell 'cat $(ls -t /data/data/com.acelerador.android/files/historico/*.json | head -1)'; }
 
 adb shell settings put global hide_error_dialogs 1
@@ -73,8 +69,7 @@ if [ "$MODE" = diag ]; then
     python3 - "$(adb shell cat /proc/meminfo | awk '/MemTotal/{print $2}')" <<'PY' || fail "diagnóstico inválido"
 import json,sys
 r={x["id"]:x for x in json.load(open("h.json"))["results"]}
-for k,x in r.items():
-    if not k.startswith("g_"): print("::notice::"+k+" | "+x["status"]+" | "+x["value"])
+print("::notice::"+"~".join(k+" | "+x["status"]+" | "+x["value"] for k,x in r.items()))
 ids="ram ram_test disk_space disk_write disk_read disk_integrity bat_temp bat_volt bat_health bat_cycles thermal cpu_info cpu_speed exits".split()
 assert not [i for i in ids if i not in r], "faltam itens"
 assert r["bat_temp"]["value"]=="43,7 °C" and r["bat_temp"]["status"]=="WARN", r["bat_temp"]
@@ -100,12 +95,12 @@ PY
     W=$(adb shell wm size | tail -1 | tr -d "\r" | sed 's/.*: //;s/x.*//')
     for r in $(seq 0 10); do y=$(( (2*r+1)*H/22 )); adb shell input swipe 5 $y $((W-5)) $y 900; done
     wait_text "Funcionou?"; adb shell input keyevent BACK
-    tap "Histórico"; wait_text "Guarda os 50"; wait_text "Salvar relatório"; shot historico
+    nav "Histórico"; wait_text "Guarda os 50"; wait_text "Salvar relatório"; shot historico
 else
     adb shell 'mkdir -p /sdcard/DCIM/.thumbnails /sdcard/Privado /sdcard/Documents /sdcard/Movies /sdcard/Download
       echo x >/sdcard/DCIM/.thumbnails/1.jpg; : >/sdcard/Privado/.nomedia; echo x >/sdcard/Documents/tese.bak
       dd if=/dev/urandom of=/sdcard/Movies/a.bin bs=1048576 count=3; cp /sdcard/Movies/a.bin /sdcard/Download/b.bin' 2>/dev/null
-    tap "Pesando"; wait_text "Mais usados"; sleep 5; shot apps
+    nav "Pesando"; wait_text "Mais usados"; sleep 5; shot apps
     note "apps: $(dump | grep -o 'text="[^"]\+"' | head -20)"
     tap "Cache"; sleep 1; EXACT=1; tap "Arquivos"; EXACT=0; tap "Procurar arquivos"; wait_text "Busca concluída"
     wait_text "Duplicados: 2"; dump | grep -q "tese.bak" && fail "listou arquivo pessoal"
@@ -116,11 +111,11 @@ else
     note "resultado: $(dump | grep -o 'text="1 arquivos apagados[^"]*"')"
     adb shell ls /sdcard/Movies/a.bin >/dev/null 2>&1 && fail "não apagou o escolhido"
     adb shell ls /sdcard/Download/b.bin /sdcard/Privado/.nomedia /sdcard/Documents/tese.bak /sdcard/DCIM/.thumbnails/1.jpg >/dev/null || fail "apagou o que não foi escolhido"
-    tap "Otimizar"; wait_text "Liberar espaço"
+    nav "Otimizar"; wait_text "Liberar espaço"
     tap "Limpar cache do Acelerador"; EXACT=1; tap "Apagar"; EXACT=0; wait_text "Cache do Acelerador"
     tap "Abrir armazenamento"; sleep 4; adb shell input keyevent BACK; wait_text "Depois da tela de armazenamento"; shot otimizar
     adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS; adb shell settings put global window_animation_scale 1
-    tap "Pesando"; adb shell input keyevent HOME; sleep 1; adb shell am start -n $PKG/.MainActivity; sleep 2; tap "Otimizar"
+    nav "Pesando"; adb shell input keyevent HOME; sleep 1; adb shell am start -n $PKG/.MainActivity; sleep 2; nav "Otimizar"
     EXACT=1; tap "0.5x"; EXACT=0; sleep 2; [ "$(adb shell settings get global window_animation_scale | tr -d '\r')" = 0.5 ] || fail "animação não mudou"
     tap "Voltar ao que era"; sleep 2; [ "$(adb shell settings get global window_animation_scale | tr -d '\r' | cut -c1)" = 1 ] || fail "desfazer falhou"
 fi

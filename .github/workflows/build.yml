@@ -58,6 +58,14 @@ jobs:
           cores: 4
           ram-size: 4096M
           script: bash scripts/smoke-test.sh ${{ matrix.parte }}
+      - if: always()
+        run: which convert || (sudo apt-get update -q && sudo apt-get install -yq imagemagick) >/dev/null
+      - if: always()
+        run: bash scripts/ci-telas.sh 1
+      - if: always()
+        run: bash scripts/ci-telas.sh 2
+      - if: always()
+        run: bash scripts/ci-telas.sh 3
 
   publicar:
     needs: emulador
