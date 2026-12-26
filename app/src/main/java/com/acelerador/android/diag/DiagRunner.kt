@@ -218,6 +218,7 @@ class DiagRunner(private val ctx: Context) {
         val cores = Runtime.getRuntime().availableProcessors()
         fun read(core: Int, name: String): Long? = try {
             File("/sys/devices/system/cpu/cpu$core/cpufreq/$name").readText().trim().toLongOrNull()
+                ?.takeIf { it >= 100_000 } // alguns sistemas informam zero
         } catch (_: Exception) { null }
         val max = (0 until cores).mapNotNull { read(it, "cpuinfo_max_freq") }
         val now = (0 until cores).mapNotNull { read(it, "scaling_cur_freq") }

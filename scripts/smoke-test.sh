@@ -71,6 +71,7 @@ if [ "$MODE" = diag ]; then
     python3 - "$(adb shell cat /proc/meminfo | awk '/MemTotal/{print $2}')" <<'PY' || fail "diagnóstico inválido"
 import json,sys
 r={x["id"]:x for x in json.load(open("h.json"))["results"]}
+assert "0,00 GHz" not in r["cpu_info"]["value"], r["cpu_info"]
 print("::notice::"+"~".join(k+" | "+x["status"]+" | "+x["value"] for k,x in r.items()))
 ids="ram ram_test disk_space disk_write disk_read disk_integrity bat_temp bat_volt bat_health bat_cycles thermal cpu_info cpu_speed exits".split()
 assert not [i for i in ids if i not in r], "faltam itens"
@@ -92,8 +93,15 @@ elif [ "$MODE" = guided ]; then
         if [ $i = 1 ]; then wait_text "Falhou 1 de 1"; fi; done
     wait_text "Falhou 3 vezes seguidas"; shot guiado; tap "Voltar"
     # Abre cada teste guiado disponível para garantir que nenhum derruba o app.
-    for t in "Wi-Fi" "Microfone" "Alto-falante" "Toque" "Sensor de luz" "Girosc" "Acel"; do
-        find_up "Testar: $t"; tap "Testar: $t"; wait_text "Como fazer"; sleep 4; adb shell input keyevent BACK; sleep 1
+    for t in "Wi-Fi" "Microfone" "Alto-falante" "Toque"; do
+        find_up "Testar: $t"; tap "Testar: $t"; wait_text "Como fazer"; adb shell input keyevent BACK; sleep 1
+    done
+    # Sensores mudam a tela sem parar, então confere no sistema se o app está mesmo ouvindo o sensor.
+    for t in "Sensor de luz" "Girosc" "Acel"; do
+        find_up "Testar: $t"; tap "Testar: $t"; sleep 2
+        adb shell dumpsys sensorservice | sed -n '/active connections/,$p' | grep -q "$PKG" || fail "sensor não ligou: $t"
+        adb shell input keyevent BACK; sleep 1
+        adb shell pidof $PKG >/dev/null || fail "app fechou no teste: $t"
     done
     find_up "Testar: Toque"; tap "Testar: Toque"; EXACT=1; tap "Começar"; EXACT=0; sleep 1
     W=$(adb shell wm size | tail -1 | tr -d "\r" | sed 's/.*: //;s/x.*//')
