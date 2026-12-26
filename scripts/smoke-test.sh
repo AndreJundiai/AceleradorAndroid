@@ -28,29 +28,32 @@ dump() { # dispensa o aviso "não está respondendo" quando é de outro app do e
     printf '%s' "$x"
 }
 wait_text() { for _ in $(seq 30); do dump | grep -qF "$1" && return 0; sleep 2; done; fail "texto não apareceu: $1"; }
-tap() { # toca no texto, rolando a tela se preciso
-    for _ in $(seq 30); do
-        xy=$(dump | python3 -c '
+pos() { # centro do texto, só se estiver inteiro e tocável
+    dump | python3 -c '
 import re,sys
 for n in re.findall(r"<node[^>]*>", sys.stdin.read()):
     t=re.search(r" text=\"([^\"]*)\"",n); b=re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",n)
     if t and b and (sys.argv[1]==t[1] if sys.argv[2]=="1" else sys.argv[1] in t[1]):
         x1,y1,x2,y2=map(int,b.groups())
         if y2-y1>30 and y2<int(sys.argv[3])*0.94: print((x1+x2)//2,(y1+y2)//2); break
-' "$1" "$EXACT" "${LIMIT:-$H}")
+' "$1" "$EXACT" "${LIMIT:-$H}"
+}
+tap() { # toca no texto, descendo a lista se preciso
+    for _ in $(seq 30); do
+        xy=$(pos "$1")
         [ -n "$xy" ] && { adb shell input tap $xy; return 0; }
         adb shell input swipe 300 $((H*7/10)) 300 $((H*4/10)) 500; sleep 1
     done
     fail "não achei para tocar: $1"
 }
-H=$(adb shell wm size | tail -1 | tr -d "\r" | sed "s/.*x//")
+find_up() { # olha um pouco abaixo e depois sobe
+    for _ in 1 2 3; do [ -n "$(pos "$1")" ] && return 0; adb shell input swipe 300 $((H*6/10)) 300 $((H*4/10)) 400; sleep 1; done
+    for _ in $(seq 18); do [ -n "$(pos "$1")" ] && return 0; adb shell input swipe 300 $((H*3/10)) 300 $((H*6/10)) 400; sleep 1; done
+    fail "não achei subindo a lista: $1"
+}
 note() { echo "::notice::$(printf '%s' "$1" | tr '\n' ' ' | cut -c1-3500)"; }
 top() { for _ in $(seq 14); do adb shell input swipe 300 $((H*3/10)) 300 $((H*8/10)) 100; done; sleep 1; }
 shot() { adb exec-out screencap -p > "tela-$1.png"; }
-find_up() { # olha um pouco abaixo e depois sobe
-    for _ in 1 2 3; do dump | grep -qF "$1" && return 0; adb shell input swipe 300 $((H*6/10)) 300 $((H*4/10)) 300; done
-    for _ in $(seq 16); do dump | grep -qF "$1" && return 0; adb shell input swipe 300 $((H*3/10)) 300 $((H*6/10)) 300; done
-    fail "não achei subindo a lista: $1"; }
 nav() { LIMIT=$((H*2)); EXACT=1; tap "$1"; EXACT=0; LIMIT=""; sleep 1; }
 history() { adb shell 'cat $(ls -t /data/data/com.acelerador.android/files/historico/*.json | head -1)'; }
 
