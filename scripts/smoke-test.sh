@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Teste em emulador com o APK final. Uso: smoke-test.sh diag | files
 set -eu
-MODE=$1   # diag ou files
+MODE=$1   # diag, guided ou files
 PKG=com.acelerador.android
 EXACT=0
 fail() {
@@ -47,6 +47,8 @@ H=$(adb shell wm size | tail -1 | tr -d "\r" | sed "s/.*x//")
 note() { echo "::notice::$(printf '%s' "$1" | tr '\n' ' ' | cut -c1-3500)"; }
 top() { for _ in $(seq 14); do adb shell input swipe 300 $((H*3/10)) 300 $((H*8/10)) 100; done; sleep 1; }
 shot() { adb exec-out screencap -p > "tela-$1.png"; }
+find_up() { for _ in $(seq 25); do dump | grep -qF "$1" && return 0; adb shell input swipe 300 $((H*3/10)) 300 $((H*6/10)) 300; done
+    for _ in $(seq 25); do adb shell input swipe 300 $((H*6/10)) 300 $((H*3/10)) 300; dump | grep -qF "$1" && return 0; done; }
 nav() { LIMIT=$((H*2)); EXACT=1; tap "$1"; EXACT=0; LIMIT=""; sleep 1; }
 history() { adb shell 'cat $(ls -t /data/data/com.acelerador.android/files/historico/*.json | head -1)'; }
 
@@ -82,20 +84,22 @@ PY
     # Cancelar no meio.
     top; tap "Fazer diagnóstico"; sleep 1; tap "Cancelar"; wait_text "Teste cancelado"
     [ -z "$(adb shell ls /data/data/$PKG/files | grep teste-disco || true)" ] || fail "cancelar deixou arquivo"
+    nav "Histórico"; wait_text "Guarda os 50"; wait_text "Salvar relatório"; shot historico
+elif [ "$MODE" = guided ]; then
     # Guiado: 3 respostas "não funcionou" viram Problema, 1 não.
     tap "Testar: Vibra" || true
     for i in 1 2 3; do EXACT=1; tap "Vibrar"; tap "Não funcionou"; EXACT=0; sleep 1
         if [ $i = 1 ]; then wait_text "Falhou 1 de 1"; fi; done
     wait_text "Falhou 3 vezes seguidas"; shot guiado; tap "Voltar"
     # Abre cada teste guiado disponível para garantir que nenhum derruba o app.
-    for t in "Acel" "Girosc" "Sensor de luz" "Alto-falante" "Microfone" "Wi-Fi"; do
-        top; tap "Testar: $t"; wait_text "Como fazer"; sleep 4; adb shell input keyevent BACK; sleep 1; wait_text "Acelerador" || true
+    for t in "Wi-Fi" "Microfone" "Alto-falante" "Toque" "Sensor de luz" "Girosc" "Acel"; do
+        find_up "Testar: $t"; tap "Testar: $t"; wait_text "Como fazer"; sleep 4; adb shell input keyevent BACK; sleep 1
     done
-    top; tap "Testar: Toque"; EXACT=1; tap "Começar"; EXACT=0; sleep 1
+    find_up "Testar: Toque"; tap "Testar: Toque"; EXACT=1; tap "Começar"; EXACT=0; sleep 1
     W=$(adb shell wm size | tail -1 | tr -d "\r" | sed 's/.*: //;s/x.*//')
-    for r in $(seq 0 10); do y=$(( (2*r+1)*H/22 )); adb shell input swipe 5 $y $((W-5)) $y 900; done
-    wait_text "Funcionou?"; adb shell input keyevent BACK
-    nav "Histórico"; wait_text "Guarda os 50"; wait_text "Salvar relatório"; shot historico
+    for r in $(seq 0 10); do y=$(( (2*r+1)*H/22 )); adb shell input swipe 60 $y $((W-60)) $y 700; done
+    # Só libera a resposta se todos os quadrados foram pintados.
+    wait_text "Funcionou?"; EXACT=1; tap "Funcionou"; EXACT=0; wait_text "Você confirmou que funcionou"; shot toque
 else
     adb shell 'mkdir -p /sdcard/DCIM/.thumbnails /sdcard/Privado /sdcard/Documents /sdcard/Movies /sdcard/Download
       echo x >/sdcard/DCIM/.thumbnails/1.jpg; : >/sdcard/Privado/.nomedia; echo x >/sdcard/Documents/tese.bak

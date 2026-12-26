@@ -163,7 +163,7 @@ private fun LazyListScope.files(vm: WeightViewModel, delete: () -> Unit) {
             Note("Procura arquivos grandes, duplicados e descartáveis. Não entra na pasta Android, onde ficam os dados dos apps. Nada vem marcado.")
             if (vm.scanText.isNotEmpty()) Body(vm.scanText)
             if (vm.deleteResult.isNotEmpty()) Body(vm.deleteResult, MaterialTheme.colorScheme.primary)
-            if (vm.scanning) Secondary("Cancelar") { vm.cancelScan() } else Primary("Procurar arquivos") { vm.startScan() }
+            if (vm.scanning) Secondary("Cancelar") { vm.cancelScan() } else if (vm.scan != null) Secondary("Procurar de novo") { vm.startScan() } else Primary("Procurar arquivos") { vm.startScan() }
             if (vm.chosen.isNotEmpty()) Primary("Revisar e apagar (${vm.chosen.size})", onClick = delete)
         }
     }
